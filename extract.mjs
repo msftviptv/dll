@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 
 const STREAM_ID = process.env.STREAM_ID || "91";
-const MAIN_URL = `https://thedaddy.li/cast/stream-${STREAM_ID}.php`;
+const MAIN_URL = `https://thedaddy.li/stream/stream-${STREAM_ID}.php`;
 
 const HEADERS = {
   "User-Agent":
