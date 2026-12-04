@@ -1,0 +1,80 @@
+# .github/workflows/scan.yml
+name: Scan Channels
+
+on:
+  workflow_dispatch:   # تشغيل يدوي
+  schedule:
+    - cron: "0 2 * * *"  # كل يوم الساعة 2 بالليل
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install deps
+        run: pip install requests cloudscraper
+
+      - name: Run scan
+        run: |
+          cat > scan.py << 'EOF'
+          import concurrent.futures
+          try:
+              import cloudscraper
+              scraper = cloudscraper.create_scraper()
+          except Exception:
+              scraper = None
+          import requests
+
+          BASE = "https://blcco.linkip.org/live/{}_.m3u8"
+          HEADERS = {
+              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
+              "Referer": "https://blcco.linkip.org/",
+          }
+          START, END = 1, 10000
+
+          def get(n):
+              u = BASE.format(n)
+              try:
+                  if scraper:
+                      r = scraper.get(u, headers=HEADERS, timeout=5)
+                  else:
+                      r = requests.get(u, headers=HEADERS, timeout=5, verify=False)
+                  if r.status_code == 200 and "#EXTM3U" in r.text:
+                      return n
+              except Exception:
+                  pass
+              return None
+
+          # اختبار واحد الأول
+          test = get(3461)
+          print("Test 3461:", "OK" if test else "FAILED (Cloudflare/IP block)")
+          if not test:
+              print("السكان مش هيشتغل من GitHub - محتاج IP مسموح")
+              open("channels.m3u", "w").write("#EXTM3U\n")
+
+          working = []
+          with concurrent.futures.ThreadPoolExecutor(max_workers=15) as ex:
+              for n in ex.map(get, range(START, END + 1)):
+                  if n:
+                      print("شغالة:", n, flush=True)
+                      working.append(n)
+
+          with open("channels.m3u", "a", encoding="utf-8") as f:
+              for n in working:
+                  f.write(f'#EXTINF:-1 tvg-id="{n}" tvg-name="Channel {n}",Channel {n}\n')
+                  f.write(BASE.format(n) + "\n")
+          print("الإجمالي:", len(working))
+          EOF
+          python scan.py
+
+      - name: Upload playlist
+        uses: actions/upload-artifact@v4
+        with:
+          name: channels-m3u
+          path: channels.m3u
+          
